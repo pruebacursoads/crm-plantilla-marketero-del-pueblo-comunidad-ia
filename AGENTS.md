@@ -33,3 +33,5 @@ CRM comercial para WhatsApp con agente de IA. Next.js 15, PostgreSQL, YCloud (Wh
 
 ## Pruebas
 `npm test` (pruebas puras en `tests/`) y `npm run build`. Variables solo por nombre en `.env.example`.
+- **Audios:** la transcripción lee todas las partes de la respuesta de Gemini, acepta JSON con cercas o texto alrededor, reintenta una vez y acepta la transcripción aunque el modelo omita `intelligible`. Variable opcional `GOOGLE_AI_AUDIO_MODEL`: modelo de respaldo para el segundo intento (solo se usa si el primero falla). Si no se puede transcribir, queda `AUDIO_NOT_TRANSCRIBED` en la actividad de la conversación con el motivo.
+- **Error 402/403/429 de Gemini:** si la IA deja de responder (texto, audio e imágenes), revisa `/api/diagnostics/ai`: un `lastError` con HTTP 402 significa problema de facturación o de la clave de Google AI Studio, no del CRM.

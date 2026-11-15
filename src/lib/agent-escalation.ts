@@ -16,8 +16,9 @@ export function needsHumanForUnknown(answer: string, modelRequestedHandoff: unkn
 export function parseAudioTranscript(value: unknown) {
   if (!value || typeof value !== "object") return null;
   const result = value as { transcript?: unknown; intelligible?: unknown };
-  if (result.intelligible !== true || typeof result.transcript !== "string") return null;
+  // Solo se descarta si el modelo dice explícitamente que no se entiende; si omite el campo, vale la transcripción.
+  if (result.intelligible === false || typeof result.transcript !== "string") return null;
   const transcript = result.transcript.trim().replace(/\s+/g, " ").slice(0, 2000);
-  if (transcript.length < 4 || /^(?:audio recibido|inaudible|no se entiende|sin voz|silencio)$/i.test(transcript)) return null;
+  if (transcript.length < 2 || /^(?:audio recibido|inaudible|no se entiende|sin voz|silencio)$/i.test(transcript)) return null;
   return transcript;
 }

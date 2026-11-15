@@ -120,3 +120,10 @@ test("al cerrar un reclamo deja de pedir datos y no silencia una compra nueva", 
   assert.equal(isClosingMessage("Gracias, tengo otra consulta"), false);
   assert.doesNotMatch(escalationFollowup("¿Y mi reclamo?", true), /\?/);
 });
+
+test("la transcripción vale aunque el modelo omita 'intelligible', y se descarta si dice que no se entiende", () => {
+  assert.equal(parseAudioTranscript({ transcript: "Hola, quiero información" }), "Hola, quiero información");
+  assert.equal(parseAudioTranscript({ transcript: "Sí" }), "Sí");
+  assert.equal(parseAudioTranscript({ intelligible: false, transcript: "ruido" }), null);
+  assert.equal(parseAudioTranscript({ intelligible: true, transcript: "" }), null);
+});

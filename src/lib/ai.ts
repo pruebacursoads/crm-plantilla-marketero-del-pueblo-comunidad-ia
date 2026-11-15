@@ -32,19 +32,47 @@ async function downloadMedia(media: MediaInput) {
   return { inlineData: { mimeType: (media.mimeType || response.headers.get("content-type") || "application/octet-stream").split(";")[0].trim(), data: bytes.toString("base64") } };
 }
 
-async function transcribeAudio(apiKey: string, model: string, audio: Awaited<ReturnType<typeof downloadMedia>>) {
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({ contents: [{ role: "user", parts: [
-      { text: 'Transcribe solo lo que se escucha en este audio, en español si corresponde. No uses el historial del chat ni inventes palabras. Devuelve JSON: {"transcript":"texto literal","intelligible":true}. Si no hay voz clara o no puedes entenderla, devuelve transcript vacío e intelligible false.' }, audio,
-    ] }], generationConfig: { temperature: 0, maxOutputTokens: 350, responseMimeType: "application/json" } }),
-    signal: AbortSignal.timeout(40000),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`No se pudo transcribir el audio (HTTP ${response.status}).`);
-  let parsed: unknown = null;
-  try { parsed = JSON.parse(String(payload?.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}")); } catch { /* Audio ambiguo. */ }
-  return { transcript: parseAudioTranscript(parsed), inputTokens: Number(payload?.usageMetadata?.promptTokenCount ?? 0), outputTokens: Number(payload?.usageMetadata?.candidatesTokenCount ?? 0) };
+// Texto de la respuesta del modelo, ignorando las partes de "pensamiento" y uniendo el resto.
+function responseText(payload: any) {
+  const parts = payload?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return "";
+  return parts.filter((part: any) => part && part.thought !== true && typeof part.text === "string").map((part: any) => part.text).join("").trim();
+}
+
+// Acepta JSON limpio, con cercas de código o con texto alrededor.
+function parseLooseJson(text: string): unknown {
+  const clean = text.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  try { return JSON.parse(clean); } catch { /* se intenta extraer el objeto */ }
+  const match = clean.match(/\{[\s\S]*\}/);
+  if (match) { try { return JSON.parse(match[0]); } catch { /* sin JSON válido */ } }
+  return null;
+}
+
+async function transcribeAudio(apiKey: string, model: string, audio: Awaited<ReturnType<typeof downloadMedia>>, fallbackModel?: string) {
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let diag: Record<string, unknown> = {};
+  // Hasta dos intentos: el modelo a veces devuelve una respuesta vacía o cortada. El segundo puede usar un modelo de respaldo (GOOGLE_AI_AUDIO_MODEL).
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const useModel = attempt === 2 && fallbackModel ? fallbackModel : model;
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(useModel)}:generateContent`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [
+        { text: 'Transcribe solo lo que se escucha en este audio, en español si corresponde. No uses el historial del chat ni inventes palabras. Devuelve JSON: {"transcript":"texto literal","intelligible":true}. Si no hay voz clara o no puedes entenderla, devuelve transcript vacío e intelligible false.' }, audio,
+      ] }], generationConfig: { temperature: 0, maxOutputTokens: 1024, responseMimeType: "application/json" } }),
+      signal: AbortSignal.timeout(40000),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) { diag = { attempt, model: useModel, http: response.status, error: String(payload?.error?.message ?? "").slice(0, 160) }; continue; }
+    inputTokens += Number(payload?.usageMetadata?.promptTokenCount ?? 0);
+    outputTokens += Number(payload?.usageMetadata?.candidatesTokenCount ?? 0);
+    const text = responseText(payload);
+    const parsed = parseLooseJson(text);
+    const transcript = parseAudioTranscript(parsed);
+    diag = { attempt, model: useModel, finishReason: payload?.candidates?.[0]?.finishReason ?? null, textLength: text.length, jsonOk: Boolean(parsed), intelligible: (parsed as { intelligible?: unknown } | null)?.intelligible ?? null, mime: audio.inlineData?.mimeType ?? null };
+    if (transcript) return { transcript, inputTokens, outputTokens, diag };
+  }
+  return { transcript: null as string | null, inputTokens, outputTokens, diag };
 }
 
 export async function createGeminiReply(input: { customerMessage: string; conversationId: string; media?: MediaInput[]; firstReply: boolean; serviceCaseOpen?: boolean }): Promise<AgentReply> {
@@ -86,22 +114,33 @@ export async function createGeminiReply(input: { customerMessage: string; conver
   let audioOutputTokens = 0;
   if (inboundAudio && !inboundImage) {
     const transcripts: string[] = [];
+    const audioDiag: Array<Record<string, unknown>> = [];
     for (const [index, media] of (input.media ?? []).entries()) {
       if (media.type !== "audio") continue;
       const downloaded = mediaResults[index];
-      if (downloaded?.status !== "fulfilled") continue;
+      if (downloaded?.status !== "fulfilled") {
+        audioDiag.push({ stage: "download", reason: downloaded?.status === "rejected" ? String(downloaded.reason instanceof Error ? downloaded.reason.message : downloaded.reason).slice(0, 160) : "sin descarga" });
+        continue;
+      }
       try {
-        const result = await transcribeAudio(apiKey, model, downloaded.value);
+        const result = await transcribeAudio(apiKey, model, downloaded.value, process.env.GOOGLE_AI_AUDIO_MODEL?.trim() || undefined);
         audioInputTokens += result.inputTokens;
         audioOutputTokens += result.outputTokens;
         if (result.transcript) {
           transcripts.push(result.transcript);
           if (media.id) await db()`UPDATE messages SET body=${`[Audio transcrito] ${result.transcript}`}
             WHERE id=${media.id} AND conversation_id=${input.conversationId} AND direction='INBOUND' AND content_type='audio'`;
-        }
+        } else audioDiag.push({ stage: "transcription", ...result.diag });
       } catch (error) {
+        audioDiag.push({ stage: "transcription", error: error instanceof Error ? error.message.slice(0, 160) : "error desconocido" });
         console.warn("[ai-audio] No se pudo transcribir:", error instanceof Error ? error.message : "error desconocido");
       }
+    }
+    if (!transcripts.length && audioDiag.length) {
+      console.warn("[ai-audio] sin transcripción", JSON.stringify(audioDiag));
+      // Queda visible en la actividad de la conversación para poder diagnosticarlo.
+      await db()`INSERT INTO crm_audit_log(conversation_id,action,details,actor_name)
+        VALUES (${input.conversationId},'AUDIO_NOT_TRANSCRIBED',${JSON.stringify({ attempts: audioDiag })}::jsonb,'Asistente IA')`.catch(() => {});
     }
     if (!transcripts.length) {
       const repeated = history.some((item) => item.sender === "AI" && /no pude entender (?:bien )?(?:el|tu) audio/i.test(String(item.body ?? "")));
