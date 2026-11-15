@@ -28,7 +28,9 @@ export default function CampaignsView() {
         .catch((reason) => { if (live) setError(reason instanceof Error ? reason.message : "No se pudo cargar."); });
     };
     load(); const timer = window.setInterval(load, 30000);
-    return () => { live = false; window.clearInterval(timer); };
+    let channel: BroadcastChannel | null = null;
+    try { channel = new BroadcastChannel("crm-updates"); channel.onmessage = () => load(); } catch { /* sin soporte */ }
+    return () => { live = false; window.clearInterval(timer); channel?.close(); };
   }, [days]);
   const max = Math.max(1, ...Object.values(data?.temperature ?? { x: 1 }));
   return <main className="app-shell"><AppSidebar />

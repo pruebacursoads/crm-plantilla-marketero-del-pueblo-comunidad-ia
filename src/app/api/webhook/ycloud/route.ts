@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { markWebhookFailed, markWebhookProcessed, persistInboundMessage, persistOutboundStatus, recordWhatsappPricing, registerWebhookEvent } from "@/lib/conversations";
+import { markWebhookFailed, markWebhookProcessed, persistBusinessAppMessage, persistInboundMessage, persistOutboundStatus, recordWhatsappPricing, registerWebhookEvent } from "@/lib/conversations";
 import { isAiTestPhone } from "@/lib/ai";
 
 function validSignature(rawBody: string, header: string, secret: string) {
@@ -30,6 +30,16 @@ export async function POST(request: NextRequest) {
         const text = message.type === "text" ? message.text?.body : media?.caption || `[${message.type === "image" ? "Imagen recibida" : message.type === "audio" ? "Audio recibido" : `${message.type ?? "Archivo"} recibido`}]`;
         if (!text) throw new Error("El mensaje entrante no contiene contenido legible.");
         await persistInboundMessage({ id: message.id, from: message.from, name: message.customerProfile?.name, text, contentType: message.type ?? "unknown", mediaUrl: media?.link ?? null, referral: message.referral, sentAt: message.sendTime, payload }, isAiTestPhone(message.from));
+      }
+    }
+    // Mensajes que el negocio envía desde el celular (app WhatsApp Business): se muestran en el chat, sin activar la IA.
+    if (payload.type === "whatsapp.smb.message.echoes") {
+      const message = payload.whatsappMessage;
+      if (message?.id && message?.to) {
+        const media = ["image", "audio", "video", "document", "sticker"].includes(message.type) ? message[message.type] : null;
+        const names: Record<string, string> = { image: "Imagen", audio: "Audio", video: "Video", document: "Documento", sticker: "Sticker" };
+        const text = message.type === "text" ? message.text?.body : media?.caption || `[${names[message.type] ?? message.type ?? "Mensaje"} enviado desde el celular]`;
+        if (text) await persistBusinessAppMessage({ id: message.id, to: message.to, text, contentType: message.type ?? "text", sentAt: message.sendTime ?? message.createTime, payload });
       }
     }
     if (payload.type === "whatsapp.message.updated") {

@@ -20,7 +20,7 @@ export async function PATCH(request: Request, { params }: Context) {
     const previous = await tx`SELECT status,version FROM sales_orders WHERE id=${saleId} AND conversation_id=${conversationId} FOR UPDATE`;
     if (!previous.length) return null;
     if (previous[0].version !== expectedVersion) return "STALE";
-    const rows = await tx`UPDATE sales_orders SET items=${JSON.stringify(input.items)}::jsonb,
+    const rows = await tx`UPDATE sales_orders SET items=${JSON.stringify(input.items)}::text::jsonb,
       total_pen=${input.totalPen}::numeric,status=${input.status},closed_by=${input.closedBy},
       paid_at=CASE WHEN ${input.status}='PAID' THEN COALESCE(paid_at,now()) ELSE NULL END,
       version=version+1,updated_at=now() WHERE id=${saleId} AND conversation_id=${conversationId}

@@ -3,7 +3,7 @@ import { usePathname } from "next/navigation";
 import { BRAND } from "@/lib/brand";
 
 const items = [
-  ["/dashboard", "▣", "Dashboard"], ["/", "◌", "Conversaciones"], ["/campaigns", "✦", "Campañas Meta"], ["/contacts", "◉", "Contactos"],
+  ["/dashboard", "▣", "Dashboard"], ["/", "◌", "Conversaciones"], ["/campaigns", "✦", "Campañas Meta"], ["/insights", "✺", "Análisis IA"], ["/contacts", "◉", "Contactos"],
   ["/opportunities", "◇", "Oportunidades"], ["/tasks", "✓", "Seguimientos"],
   ["/knowledge", "◈", "Base de conocimiento"],
 ] as const;

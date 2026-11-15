@@ -1,5 +1,6 @@
 "use client";
 
+import ConversationSummary from "@/components/ConversationSummary";
 import { useEffect, useState } from "react";
 import type { ConversationPreview } from "@/lib/crm";
 
@@ -104,6 +105,7 @@ export default function ContactPanel({ conversation, onChange, open, onClose, is
   return <aside className={`details contact-panel ${open ? "is-open" : ""}`} aria-label="Ficha del contacto">
     <div className="details-head"><p>CONTACTO</p><div><button onClick={() => { setName(conversation.contact); setCity(conversation.city || ""); setEditingProfile(value => !value); }}>{editingProfile ? "Cancelar" : "Editar"}</button><button className="contact-close" onClick={onClose} aria-label="Cerrar ficha">×</button></div></div>
     <div className="contact-card"><span className="large-avatar">{conversation.contact.slice(0, 1).toUpperCase()}</span><h2>{conversation.contact}</h2><p>{conversation.phone}</p></div>
+    <ConversationSummary conversationId={conversationId} />
     <section className="contact-attribution"><p>ORIGEN WHATSAPP</p><strong>{sourceLabel[conversation.entrySource || "UNKNOWN"] || "Origen no identificado"}</strong>{conversation.referralHeadline && <small>{conversation.referralHeadline}</small>}{conversation.freeEntryExpiresAt && new Date(conversation.freeEntryExpiresAt).getTime() > Date.now() ? <span className="entry-window-active">Ventana gratuita {conversation.freeEntryConfirmedAt ? "confirmada" : "estimada"} · vence {new Date(conversation.freeEntryExpiresAt).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" })}</span> : conversation.entrySource && conversation.entrySource !== "UNKNOWN" ? <span>Sin ventana gratuita activa</span> : null}</section>
     {editingProfile && <section className="contact-edit"><label>Nombre<input value={name} maxLength={140} onChange={event => setName(event.target.value)}/></label><label>Ciudad o distrito<input value={city} maxLength={100} onChange={event => setCity(event.target.value)}/></label><button disabled={busy || !name.trim()} onClick={() => void perform(async () => {
       const response = await fetch("/api/contacts", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: conversation.contactId, name, city }) });
@@ -123,7 +125,7 @@ export default function ContactPanel({ conversation, onChange, open, onClose, is
         const response = await fetch(url, { method: editingOrderId ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: items.map(item => ({ ...item, unitPricePen: String(item.unitPricePen).replace(",", ".") })), status: saleStatus, closedBy, requestId: orderRequestId, version: orderVersion }) });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "No se pudo guardar el pedido.");
-        setShowSaleForm(false); setEditingOrderId(null); await load(); onChange();
+        setShowSaleForm(false); setEditingOrderId(null); await load(); onChange(); try { new BroadcastChannel("crm-updates").postMessage("sales"); } catch { /* sin soporte */ }
       }, "Pedido guardado. El dashboard reflejará el cambio."); }}>Guardar pedido</button></div></div>}
     </section>
     <section className="conversation-tools"><p>HITOS DEL CLIENTE</p>{memories.length ? memories.slice(0, 5).map((item, index) => <article key={`${item.kind}-${item.subject}-${index}`}><b>{memoryLabel[item.kind] || item.kind}</b><span>{item.subject === "UNSPECIFIED" ? "Producto por definir" : item.subject}</span></article>) : <span>Sin hitos registrados todavía.</span>}<p>NOTAS INTERNAS</p><div className="quick-row"><input value={note} maxLength={4000} onChange={event => setNote(event.target.value)} placeholder="Nota interna…"/><button disabled={busy || !note.trim()} onClick={() => void perform(async () => { await postWorkspace({ action: "note", note }); setNote(""); }, "Nota guardada.")}>Guardar</button></div>{notes.slice(0, 3).map(item => <article key={item.id}><b>Nota</b><span>{item.body}</span></article>)}</section>

@@ -60,3 +60,14 @@ export function formatLeft(ms: number) {
   const days = Math.floor(hours / 24);
   return `${days} d ${hours % 24} h`;
 }
+
+// Ventana de entrada por anuncio (Click-to-WhatsApp): mensajes sin costo mientras dura (7 días desde la primera respuesta;
+// la confirma YCloud con pricingType=free_entry_point). Es informativa.
+export type FreeEntryWindow = { active: boolean; msLeft: number; confirmed: boolean };
+
+export function freeEntryWindow(expiresAt: string | Date | null | undefined, confirmedAt: string | Date | null | undefined, now = Date.now()): FreeEntryWindow {
+  if (!expiresAt) return { active: false, msLeft: 0, confirmed: false };
+  const left = new Date(expiresAt).getTime() - now;
+  if (Number.isNaN(left) || left <= 0) return { active: false, msLeft: 0, confirmed: false };
+  return { active: true, msLeft: left, confirmed: Boolean(confirmedAt) };
+}

@@ -75,6 +75,27 @@ export async function persistInboundMessage(message: InboundMessage, allowAiRepl
   });
 }
 
+// Mensajes enviados desde la app WhatsApp Business del celular (eventos "echoes"): se guardan para ver la conversación completa.
+export async function persistBusinessAppMessage(message: { id: string; to: string; text: string; contentType: string; sentAt?: string; payload: unknown }) {
+  const phone = message.to.replace(/^\+/, "");
+  if (!phone) return { conversationId: null as string | null, inserted: false };
+  const parsed = message.sentAt ? new Date(message.sentAt) : new Date();
+  const when = Number.isNaN(parsed.getTime()) || parsed.getTime() > Date.now() ? new Date() : parsed;
+  return db().begin(async (tx) => {
+    const contacts = await tx`INSERT INTO contacts (whatsapp_phone) VALUES (${phone})
+      ON CONFLICT (whatsapp_phone) DO UPDATE SET updated_at = now() RETURNING id`;
+    const conversations = await tx`INSERT INTO conversations (contact_id, inbox_state) VALUES (${contacts[0].id}, 'RESPONDED')
+      ON CONFLICT (contact_id) DO UPDATE SET updated_at = conversations.updated_at RETURNING id`;
+    const conversationId = conversations[0].id;
+    const inserted = await tx`INSERT INTO messages (conversation_id, ycloud_message_id, direction, sender, content_type, body, status, provider_payload, created_at)
+      VALUES (${conversationId}, ${message.id}, 'OUTBOUND', 'HUMAN', ${message.contentType}, ${message.text}, 'SENT', ${JSON.stringify(message.payload)}::text::jsonb, ${when.toISOString()})
+      ON CONFLICT (ycloud_message_id) DO NOTHING RETURNING id`;
+    if (inserted.length) await tx`UPDATE conversations SET last_outbound_at = GREATEST(COALESCE(last_outbound_at, to_timestamp(0)), ${when.toISOString()}::timestamptz),
+      updated_at = now(), inbox_state = CASE WHEN inbox_state = 'PENDING_REPLY' THEN 'RESPONDED'::inbox_state ELSE inbox_state END WHERE id = ${conversationId}`;
+    return { conversationId: String(conversationId), inserted: inserted.length === 1 };
+  });
+}
+
 export async function getConversationAutomationMode(conversationId: string) {
   const rows = await db()`SELECT automation_mode AS "automationMode" FROM conversations WHERE id = ${conversationId} LIMIT 1`;
   return rows[0]?.automationMode as "AI" | "HUMAN" | "PAUSED" | "ESCALATED" | undefined;

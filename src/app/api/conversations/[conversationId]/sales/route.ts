@@ -31,7 +31,7 @@ export async function POST(request: Request, { params }: Context) {
     const existing = await tx`SELECT id FROM conversations WHERE id=${conversationId} FOR UPDATE`;
     if (!existing.length) return null;
     const rows = await tx`INSERT INTO sales_orders(conversation_id,request_id,items,total_pen,status,closed_by,paid_at)
-      VALUES (${conversationId},${requestId},${JSON.stringify(input.items)}::jsonb,${input.totalPen}::numeric,
+      VALUES (${conversationId},${requestId},${JSON.stringify(input.items)}::text::jsonb,${input.totalPen}::numeric,
         ${input.status},${input.closedBy},${input.status === "PAID" ? new Date().toISOString() : null})
       ON CONFLICT (conversation_id,request_id) DO NOTHING
       RETURNING id::text AS id`;

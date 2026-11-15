@@ -38,3 +38,12 @@ test("la ventana de 24 h se abre, está por cerrarse y se cierra", () => {
   assert.equal(serviceWindow(null, now).state, "NONE");
   assert.equal(formatLeft(95 * 60000), "1 h 35 min");
 });
+
+test("la ventana de anuncio está activa hasta que vence y se marca como confirmada por YCloud", () => {
+  const { freeEntryWindow } = module.exports;
+  const now = Date.parse("2026-11-10T12:00:00Z");
+  assert.deepEqual(freeEntryWindow("2026-11-17T12:00:00Z", null, now), { active: true, msLeft: 7 * 86400000, confirmed: false });
+  assert.equal(freeEntryWindow("2026-11-17T12:00:00Z", "2026-11-10T10:00:00Z", now).confirmed, true);
+  assert.equal(freeEntryWindow("2026-11-09T12:00:00Z", null, now).active, false);
+  assert.equal(freeEntryWindow(null, null, now).active, false);
+});

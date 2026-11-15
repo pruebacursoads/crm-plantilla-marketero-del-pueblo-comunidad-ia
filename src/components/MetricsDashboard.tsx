@@ -41,7 +41,9 @@ export default function MetricsDashboard() {
     load();
     const timer = window.setInterval(load, 30000);
     document.addEventListener("visibilitychange", load);
-    return () => { live = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", load); };
+    let channel: BroadcastChannel | null = null;
+    try { channel = new BroadcastChannel("crm-updates"); channel.onmessage = () => load(); } catch { /* sin soporte */ }
+    return () => { live = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", load); channel?.close(); };
   }, [query]);
   const selectPreset = (value: string) => { setPreset(value); if (value !== "custom") setRange(rangeFor(value)); };
   if (!ready || (!data && !error)) return <main className="dashboard"><p>Cargando métricas…</p></main>;
