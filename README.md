@@ -34,7 +34,7 @@ Cuenta de GitHub, un VPS (Hostinger u otro) con **EasyPanel**, una cuenta de **Y
 | `MEDIA_S3_*`, `MEDIA_PUBLIC_BASE_URL` | opcional: subir fotos desde el CRM a un bucket (R2/S3) |
 
 6. **Implementar**. En los registros verás `Migración aplicada: 001…018`. Abre `https://tu-dominio/api/health`: base `ok`, YCloud y IA `configured`.
-7. **YCloud**: vincula tu número, crea la *API Key* y un **webhook** a `https://tu-dominio/api/webhook/ycloud` con los eventos `whatsapp.inbound_message.received` y `whatsapp.message.updated`. Copia el *secret* a `YCLOUD_WEBHOOK_SECRET` y reimplementa.
+7. **YCloud**: vincula tu número, crea la *API Key* y un **webhook** a `https://tu-dominio/api/webhook/ycloud` con los eventos `whatsapp.inbound_message.received`, `whatsapp.message.updated` y `whatsapp.smb.message.echoes` (este último guarda en el CRM lo que respondes desde la app del celular). Copia el *secret* a `YCLOUD_WEBHOOK_SECRET` y reimplementa.
 
 ## Personaliza tu negocio (sin tocar la lógica)
 - **Nombre**: `src/lib/brand.ts` (menú, login, título).
