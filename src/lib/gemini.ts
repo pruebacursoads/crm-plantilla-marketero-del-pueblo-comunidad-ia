@@ -1,4 +1,5 @@
 import { db } from "@/lib/database";
+import { aiApiKey, callModel, usingOpenRouter } from "@/lib/llm";
 
 // Cliente mínimo de Gemini para tareas que devuelven JSON (resúmenes y análisis). No toca el flujo de respuestas al cliente.
 
@@ -10,16 +11,14 @@ export function looseJson(text: string): unknown {
   return null;
 }
 
-export async function geminiJson(prompt: string, options: { maxOutputTokens?: number; conversationId?: string | null } = {}) {
-  const apiKey = process.env.GOOGLE_AI_API_KEY;
-  const model = process.env.GOOGLE_AI_MODEL;
-  if (!apiKey || !model) throw new Error("Google AI no está configurado.");
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: options.maxOutputTokens ?? 2048, responseMimeType: "application/json" } }),
-    signal: AbortSignal.timeout(60000),
-  });
-  const payload = await response.json().catch(() => ({}));
+type Part = { text?: string; inlineData?: { mimeType: string; data: string } };
+// prompt puede ser texto o partes (texto + imagen en base64) para tareas de visión.
+export async function geminiJson(prompt: string | Part[], options: { maxOutputTokens?: number; conversationId?: string | null; model?: string } = {}) {
+  const apiKey = aiApiKey();
+  const model = options.model || process.env.GOOGLE_AI_MODEL;
+  if (!apiKey || !model) throw new Error("La IA no está configurada.");
+  const response = await callModel(apiKey, model, { contents: [{ role: "user", parts: typeof prompt === "string" ? [{ text: prompt }] : prompt }], generationConfig: { temperature: 0.2, maxOutputTokens: options.maxOutputTokens ?? 2048, responseMimeType: "application/json" } }, 60000);
+  const payload = response.payload;
   if (!response.ok) throw new Error(`Gemini HTTP ${response.status}: ${String(payload?.error?.message ?? "sin detalle").slice(0, 200)}`);
   const parts = payload?.candidates?.[0]?.content?.parts;
   const text = Array.isArray(parts) ? parts.filter((part: { thought?: boolean; text?: unknown }) => part && part.thought !== true && typeof part.text === "string").map((part: { text: string }) => part.text).join("").trim() : "";
@@ -31,7 +30,7 @@ export async function geminiJson(prompt: string, options: { maxOutputTokens?: nu
   const outputRate = Number(process.env.GOOGLE_AI_OUTPUT_COST_PER_MILLION ?? 0);
   // El gasto queda registrado junto al resto del uso de IA (panel de ventas).
   await db()`INSERT INTO ai_usage (conversation_id, provider, model, input_tokens, output_tokens, cost_usd)
-    VALUES (${options.conversationId ?? null}, 'google', ${model}, ${inputTokens}, ${outputTokens}, ${inputTokens * inputRate / 1_000_000 + outputTokens * outputRate / 1_000_000})`.catch(() => {});
+    VALUES (${options.conversationId ?? null}, ${usingOpenRouter() ? "openrouter" : "google"}, ${model}, ${inputTokens}, ${outputTokens}, ${inputTokens * inputRate / 1_000_000 + outputTokens * outputRate / 1_000_000})`.catch(() => {});
   return { data: data as Record<string, unknown>, inputTokens, outputTokens, model };
 }
 

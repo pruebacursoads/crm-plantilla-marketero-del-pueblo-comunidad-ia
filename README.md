@@ -7,6 +7,9 @@ CRM listo para usar con **WhatsApp (YCloud)**, **agente de IA (Google Gemini)** 
 - **Agente de IA** que entiende **texto, audios e imágenes**, agrupa los mensajes del cliente (espera 12 s de silencio y responde una sola vez), envía la **foto del producto**, y deriva a un asesor cuando no tiene el dato.
 - **Base de conocimiento** (`/knowledge`): productos con foto, reglas, voz de la marca. La IA solo usa fichas publicadas.
 - **Panel de ventas**, **Oportunidades** (embudo), **Contactos**, **Seguimientos** y **Campañas Meta** (leads de anuncios de Facebook/Instagram, temperatura sugerida y **ventana de 24 h** para escribir).
+- **Centro de mando** en tiempo real (quién espera respuesta, hoy vs. ayer, embudo y calidad de datos), **Métricas** del periodo y **Control del agente** (estado, cola, errores, costo y cambio de modo IA/asesor en lote).
+- **Pagos detectados** (`/payments`): lee los comprobantes de Yape, Plin o transferencia que envían los clientes y los "ya te pagué" del chat; nada es venta hasta que tú pulsas *Confirmar venta*.
+- **Perfil de clientes** (`/analysis`): distritos que más consultan y compran, productos consultados vs. vendidos, qué preguntan, y tabla por cliente con exportación CSV.
 - **Usuarios y asesores**, ventas pagadas con atribución IA/asesor, costos de IA y de WhatsApp.
 - Pruebas automáticas (`npm test`) y diagnósticos de solo lectura para administradores.
 
@@ -29,6 +32,8 @@ Cuenta de GitHub, un VPS (Hostinger u otro) con **EasyPanel**, una cuenta de **Y
 | `APP_BASE_URL` | `https://tu-dominio` (sin barra final; de aquí se descargan las fotos) |
 | `YCLOUD_API_KEY`, `YCLOUD_WHATSAPP_NUMBER`, `YCLOUD_WEBHOOK_SECRET` | de tu cuenta YCloud (paso 7) |
 | `GOOGLE_AI_API_KEY`, `GOOGLE_AI_MODEL` | clave y modelo (p. ej. `gemini-3.5-flash-lite`) |
+| `OPENROUTER_API_KEY` | opcional: si la llenas, la IA usa OpenRouter con el mismo modelo Gemini (en vez de `GOOGLE_AI_API_KEY`) |
+| `PAYMENT_SCAN_AUTO`, `PAYMENT_SCAN_MODEL` | opcional: `off` apaga la revisión automática de comprobantes (cada 2 min); modelo distinto para leerlos |
 | `GOOGLE_AI_INPUT_COST_PER_MILLION`, `GOOGLE_AI_OUTPUT_COST_PER_MILLION`, `USD_TO_PEN_EXCHANGE_RATE` | tarifas de Google y tipo de cambio, para el costo del panel |
 | `AI_TEST_PHONE` | tu número de prueba: **la IA solo responde a este número** hasta que lo retires |
 | `MEDIA_S3_*`, `MEDIA_PUBLIC_BASE_URL` | opcional: subir fotos desde el CRM a un bucket (R2/S3) |

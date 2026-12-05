@@ -20,6 +20,11 @@ export interface ConversationPreview {
   lastMessage: string;
   lastAt: string;
   unread: number;
+  automationMode?: "AI" | "HUMAN" | "PAUSED" | "ESCALATED";
+  lastCustomerAt?: string | null;
+  lastReplyAt?: string | null;
+  lastPhoneReplyAt?: string | null;
+  aiEligible?: boolean;
 }
 
 export const DEMO_CONVERSATIONS: ConversationPreview[] = [

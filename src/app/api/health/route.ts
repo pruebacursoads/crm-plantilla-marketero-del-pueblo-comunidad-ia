@@ -17,6 +17,6 @@ export async function GET() {
     status: healthy ? "ok" : "degraded",
     database,
     ycloud: configured("YCLOUD_API_KEY") && configured("YCLOUD_WEBHOOK_SECRET") ? "configured" : "not_configured",
-    ai: configured("GOOGLE_AI_API_KEY") && configured("GOOGLE_AI_MODEL") ? "configured" : "not_configured",
+    ai: (configured("OPENROUTER_API_KEY") || configured("GOOGLE_AI_API_KEY")) && configured("GOOGLE_AI_MODEL") ? "configured" : "not_configured",
   }, { status: healthy ? 200 : 503 });
 }

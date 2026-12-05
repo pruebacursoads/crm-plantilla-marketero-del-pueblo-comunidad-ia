@@ -1,4 +1,5 @@
 import { db } from "@/lib/database";
+import { usingOpenRouter } from "@/lib/llm";
 import { classifyReferral, entryExpiry } from "@/lib/whatsapp-pricing";
 
 type InboundMessage = { id: string; from: string; name?: string; text: string; contentType?: string; mediaUrl?: string | null; payload: unknown; referral?: { source_type?: unknown; source_id?: unknown; headline?: unknown } | null; sentAt?: string };
@@ -119,7 +120,7 @@ export async function persistAiUsage(input: { conversationId: string; model: str
   const inputRate = Number(process.env.GOOGLE_AI_INPUT_COST_PER_MILLION ?? 0);
   const outputRate = Number(process.env.GOOGLE_AI_OUTPUT_COST_PER_MILLION ?? 0);
   const cost = input.inputTokens * inputRate / 1_000_000 + input.outputTokens * outputRate / 1_000_000;
-  await db()`INSERT INTO ai_usage (conversation_id, provider, model, input_tokens, output_tokens, cost_usd) VALUES (${input.conversationId}, 'google', ${input.model}, ${input.inputTokens}, ${input.outputTokens}, ${cost})`;
+  await db()`INSERT INTO ai_usage (conversation_id, provider, model, input_tokens, output_tokens, cost_usd) VALUES (${input.conversationId}, ${usingOpenRouter() ? "openrouter" : "google"}, ${input.model}, ${input.inputTokens}, ${input.outputTokens}, ${cost})`;
 }
 
 export async function recordAgentMilestones(input: { conversationId: string; sourceMessageId: string; interestProduct?: string | null; purchaseIntent: boolean }) {
@@ -258,7 +259,10 @@ export async function listInbox(assignedUserId?: string) {
       COALESCE(tags.items, ARRAY[]::text[]) AS tags,
       COALESCE(last_message.body, '') AS "lastMessage",
       conversation.updated_at AS "lastAt",
-      COALESCE(unread.count, 0)::int AS unread
+      COALESCE(unread.count, 0)::int AS unread,
+      last_in.at AS "lastCustomerAt",
+      GREATEST(last_out.at, last_phone.at) AS "lastReplyAt",
+      last_phone.at AS "lastPhoneReplyAt"
     FROM conversations conversation
     JOIN contacts contact ON contact.id = conversation.contact_id
     LEFT JOIN users owner ON owner.id = conversation.assigned_user_id
@@ -278,6 +282,11 @@ export async function listInbox(assignedUserId?: string) {
         AND message.direction = 'INBOUND'
         AND message.created_at > COALESCE(conversation.operator_last_seen_at, to_timestamp(0))
     ) unread ON TRUE
+    LEFT JOIN LATERAL (SELECT MAX(created_at) AS at FROM messages WHERE conversation_id = conversation.id AND direction = 'INBOUND') last_in ON TRUE
+    LEFT JOIN LATERAL (SELECT MAX(created_at) AS at FROM messages WHERE conversation_id = conversation.id AND direction = 'OUTBOUND') last_out ON TRUE
+    -- Respuestas enviadas desde la app del celular: WhatsApp confirma la entrega, pero el CRM no tiene el mensaje.
+    LEFT JOIN LATERAL (SELECT MAX(p.delivered_at) AS at FROM whatsapp_message_pricing p WHERE p.recipient_phone = contact.whatsapp_phone
+      AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.ycloud_message_id = p.provider_message_id)) last_phone ON TRUE
     WHERE (${assignedUserId ?? null}::uuid IS NULL OR conversation.assigned_user_id=${assignedUserId ?? null}::uuid)
     ORDER BY conversation.updated_at DESC`;
 }

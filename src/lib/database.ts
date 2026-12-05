@@ -6,7 +6,8 @@ let client: ReturnType<typeof postgres> | undefined;
 export function db() {
   if (!client) {
     client = postgres(requireEnv("DATABASE_URL"), {
-      max: 10,
+      // Opcional (pruebas locales con una base que acepta pocas conexiones). En producción queda en 10.
+      max: Number(process.env.DATABASE_POOL_MAX) || 10,
       idle_timeout: 20,
       connect_timeout: 10,
     });

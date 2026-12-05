@@ -5,7 +5,7 @@ import AppSidebar from "@/components/AppSidebar";
 
 type User = { id: string; name: string; email: string; role: "ADMIN" | "ADVISOR"; active: boolean; createdAt: string };
 type Settings = { user: { name: string; email: string; role: "ADMIN" | "ADVISOR" }; connections: Record<string, boolean> };
-const labels: Record<string, string> = { database: "PostgreSQL", ycloud: "YCloud / WhatsApp", gemini: "Google Gemini", media: "Imágenes de productos" };
+const labels: Record<string, string> = { database: "PostgreSQL", ycloud: "YCloud / WhatsApp", gemini: "Inteligencia artificial (OpenRouter / Google)", media: "Imágenes de productos" };
 
 export default function SettingsWorkspace() {
   const [settings, setSettings] = useState<Settings | null>(null); const [users, setUsers] = useState<User[]>([]); const [notice, setNotice] = useState(""); const [error, setError] = useState("");
