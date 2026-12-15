@@ -12,9 +12,7 @@ export async function GET(request: Request, { params }: Context) {
   const user = await getSession(request); if (!user) return NextResponse.json({ error: "Sesión requerida." }, { status: 401 });
   if (!await canAccessConversation(user, conversationId)) return NextResponse.json({ error: "No tienes acceso a esta conversación." }, { status: 403 });
   const orders = await db()`SELECT id::text AS id, items, total_pen::text AS "totalPen", status, version,
-    closed_by AS "closedBy", paid_at AS "paidAt", created_at AS "createdAt", updated_at AS "updatedAt",
-    source, deposit_pen::text AS "depositPen", stated_total_pen::text AS "statedTotalPen", delivery_label AS "deliveryLabel",
-    delivery_district AS "deliveryDistrict", pickup_point AS "pickupPoint"
+    closed_by AS "closedBy", paid_at AS "paidAt", created_at AS "createdAt", updated_at AS "updatedAt"
     FROM sales_orders WHERE conversation_id=${conversationId} ORDER BY created_at DESC`;
   return NextResponse.json({ orders });
 }

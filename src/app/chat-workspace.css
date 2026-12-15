@@ -50,10 +50,6 @@
 .sale-card{border:1px solid #dce3ec;border-radius:9px;padding:10px;margin:8px 0;background:#fff}
 .sale-card>div{display:flex;justify-content:space-between;gap:8px;font-size:12px}
 .sale-card strong{font-size:15px;color:#087b56}
-.sale-card.from-catalog{border-color:var(--brand-line);background:var(--brand-soft)}
-.sale-source{display:inline-block;margin-bottom:6px;font-size:11px;font-weight:700;color:var(--brand-strong);background:var(--brand-soft);border-radius:999px;padding:2px 8px}
-.sale-card .sale-extra{display:block;color:#425064}
-.sale-card .sale-warning{display:block;color:#b42318;font-weight:600}
 .sale-card small{display:block;font-size:11px;color:#64748b;line-height:1.4;margin:4px 0}
 .sale-form h4{margin:0 0 10px;font-size:14px}
 .sale-item{border-top:1px solid #dce3ec;padding:9px 0}
