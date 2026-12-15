@@ -9,6 +9,7 @@ CRM listo para usar con **WhatsApp (YCloud)**, **agente de IA (Google Gemini)** 
 - **Panel de ventas**, **Oportunidades** (embudo), **Contactos**, **Seguimientos** y **Campañas Meta** (leads de anuncios de Facebook/Instagram, temperatura sugerida y **ventana de 24 h** para escribir).
 - **Centro de mando** en tiempo real (quién espera respuesta, hoy vs. ayer, embudo y calidad de datos), **Métricas** del periodo y **Control del agente** (estado, cola, errores, costo y cambio de modo IA/asesor en lote).
 - **Pagos detectados** (`/payments`): lee los comprobantes de Yape, Plin o transferencia que envían los clientes y los "ya te pagué" del chat; nada es venta hasta que tú pulsas *Confirmar venta*.
+- **Pedidos desde tu catálogo web**: si tu web envía el pedido por WhatsApp con el formato indicado abajo, el CRM lo registra solo como pedido pendiente, con adelanto, fecha y lugar de entrega.
 - **Perfil de clientes** (`/analysis`): distritos que más consultan y compran, productos consultados vs. vendidos, qué preguntan, y tabla por cliente con exportación CSV.
 - **Usuarios y asesores**, ventas pagadas con atribución IA/asesor, costos de IA y de WhatsApp.
 - Pruebas automáticas (`npm test`) y diagnósticos de solo lectura para administradores.
@@ -38,16 +39,37 @@ Cuenta de GitHub, un VPS (Hostinger u otro) con **EasyPanel**, una cuenta de **Y
 | `AI_TEST_PHONE` | tu número de prueba: **la IA solo responde a este número** hasta que lo retires |
 | `MEDIA_S3_*`, `MEDIA_PUBLIC_BASE_URL` | opcional: subir fotos desde el CRM a un bucket (R2/S3) |
 
-6. **Implementar**. En los registros verás `Migración aplicada: 001…018`. Abre `https://tu-dominio/api/health`: base `ok`, YCloud y IA `configured`.
+6. **Implementar**. En los registros verás `Migración aplicada: 001…023`. Abre `https://tu-dominio/api/health`: base `ok`, YCloud y IA `configured`.
 7. **YCloud**: vincula tu número, crea la *API Key* y un **webhook** a `https://tu-dominio/api/webhook/ycloud` con los eventos `whatsapp.inbound_message.received`, `whatsapp.message.updated` y `whatsapp.smb.message.echoes` (este último guarda en el CRM lo que respondes desde la app del celular). Copia el *secret* a `YCLOUD_WEBHOOK_SECRET` y reimplementa.
 
 ## Personaliza tu negocio (sin tocar la lógica)
 - **Nombre**: `src/lib/brand.ts` (menú, login, título).
-- **Colores y tipografías**: variables de `:root` en `src/app/brand.css`.
+- **Colores**: cambia las 7 variables `--brand…` al inicio de `src/app/brand.css` y se actualiza todo el CRM (vienen en azul neutro). Si tu color es claro, pon `--brand-ink` oscuro para que se lea el texto de los botones.
+- **Tipografías**: `--font` y `--font-display` en `src/app/ui.css`.
 - **Logo (opcional)**: súbelo a `public/` y úsalo en `AppSidebar.tsx` y `LoginForm.tsx`.
 - **Zonas de entrega (opcional)**: `DELIVERY_ZONES` en `src/lib/brand.ts`.
 - **Conocimiento**: entra a `/knowledge` y completa las fichas base (*Acerca del negocio*, *Ubicación y atención*, *Cobertura de entrega*), crea tus productos con precio real y **publícalos**. Archiva el *Producto de ejemplo*. Las fichas en borrador no las usa la IA.
 - **Fotos de productos**: súbelas desde `/knowledge` (con bucket) o ponlas en `public/products/` y usa la ruta `/products/archivo.jpg`. Usa **JPG de ~100 KB (800 px de ancho)**: WhatsApp debe descargarlas rápido.
+
+## Pedidos desde tu catálogo web (opcional)
+Tu catálogo o tienda no se conecta al CRM: solo debe abrir WhatsApp (`https://wa.me/TU_NUMERO?text=…`) con un mensaje así. Al llegar, el CRM crea el pedido **pendiente de pago** en la ficha del cliente.
+
+```text
+¡Hola! Quiero hacer este pedido:
+
+*PRODUCTOS*
+• 2 × Producto A — S/130
+• 1 × Producto B — S/36
+
+*Total: S/166*
+*Adelanto para separar la preventa (50%):* S/83
+*Entrega preventa:* Martes 22 de diciembre, 2:00 a 6:00 p. m.
+*Delivery a:* Tu zona
+```
+
+- Obligatorio: la frase **"Quiero hacer este pedido"** y al menos una línea `• cantidad × producto — S/importe` (el importe es el de toda la línea, no el unitario).
+- Opcional: total, adelanto, entrega, y `*Delivery a:*` o `*Recojo en:*`.
+- El CRM suma las líneas. Si el cliente cambió el total escrito, la ficha te avisa para que revises antes de cobrar.
 
 ## Verifica antes de entregar
 - `npm test` y `npm run build` sin errores.
