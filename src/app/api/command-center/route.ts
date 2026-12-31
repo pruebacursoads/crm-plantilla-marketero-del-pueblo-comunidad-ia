@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
     sql`SELECT COUNT(*)::int AS count, COALESCE(SUM(total_pen),0)::float AS total FROM sales_orders WHERE status='PENDING'`,
     sql`SELECT COUNT(*) FILTER (WHERE due_at < now())::int AS overdue, COUNT(*) FILTER (WHERE due_at >= now() AND due_at < now() + interval '24 hours')::int AS today
       FROM follow_up_tasks WHERE status='OPEN'`,
-    sql`SELECT c.id::text AS id, COALESCE(ct.display_name, ct.whatsapp_phone) AS name, c.lead_level AS level, c.interest_product AS product, c.updated_at AS "updatedAt"
+    sql`SELECT c.id::text AS id, COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp') AS name, c.lead_level AS level, c.interest_product AS product, c.updated_at AS "updatedAt"
       FROM conversations c JOIN contacts ct ON ct.id=c.contact_id WHERE c.lead_level IN ('HOT','PAYMENT_PENDING') ORDER BY c.updated_at DESC LIMIT 6`,
     sql`SELECT (SELECT MAX(received_at) FROM webhook_events) AS "lastWebhookAt",
       (SELECT COUNT(*) FROM webhook_events WHERE processing_error IS NOT NULL AND received_at > now() - interval '24 hours')::int AS "webhookErrors",
@@ -61,16 +61,16 @@ export async function GET(request: NextRequest) {
       (SELECT COUNT(*) FROM whatsapp_message_pricing p WHERE p.delivered_at > now() - interval '7 days'
         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.ycloud_message_id=p.provider_message_id))::int AS "phoneReplies7d",
       (SELECT COUNT(*) FROM messages WHERE status='FAILED' AND created_at > now() - interval '24 hours')::int AS "failed24h"`,
-    sql`(SELECT 'IN' AS kind, m.conversation_id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone) AS name, m.body AS detail, m.created_at AS at
+    sql`(SELECT 'IN' AS kind, m.conversation_id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp') AS name, m.body AS detail, m.created_at AS at
         FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN contacts ct ON ct.id=c.contact_id WHERE m.direction='INBOUND' ORDER BY m.created_at DESC LIMIT 10)
       UNION ALL
-      (SELECT CASE WHEN m.sender='AI' THEN 'AI' ELSE 'HUMAN' END, m.conversation_id::text, COALESCE(ct.display_name, ct.whatsapp_phone), m.body, m.created_at
+      (SELECT CASE WHEN m.sender='AI' THEN 'AI' ELSE 'HUMAN' END, m.conversation_id::text, COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp'), m.body, m.created_at
         FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN contacts ct ON ct.id=c.contact_id WHERE m.direction='OUTBOUND' ORDER BY m.created_at DESC LIMIT 8)
       UNION ALL
-      (SELECT 'HANDOFF', a.conversation_id::text, COALESCE(ct.display_name, ct.whatsapp_phone), a.details->>'reason', a.created_at
+      (SELECT 'HANDOFF', a.conversation_id::text, COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp'), a.details->>'reason', a.created_at
         FROM crm_audit_log a JOIN conversations c ON c.id=a.conversation_id JOIN contacts ct ON ct.id=c.contact_id WHERE a.action='AI_HANDOFF' ORDER BY a.created_at DESC LIMIT 5)
       UNION ALL
-      (SELECT CASE WHEN o.status='PAID' THEN 'SALE' ELSE 'ORDER' END, o.conversation_id::text, COALESCE(ct.display_name, ct.whatsapp_phone), o.total_pen::text, COALESCE(o.paid_at, o.created_at)
+      (SELECT CASE WHEN o.status='PAID' THEN 'SALE' ELSE 'ORDER' END, o.conversation_id::text, COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp'), o.total_pen::text, COALESCE(o.paid_at, o.created_at)
         FROM sales_orders o JOIN conversations c ON c.id=o.conversation_id JOIN contacts ct ON ct.id=c.contact_id ORDER BY o.updated_at DESC LIMIT 5)
       ORDER BY at DESC LIMIT 14`,
     agentOverview(),

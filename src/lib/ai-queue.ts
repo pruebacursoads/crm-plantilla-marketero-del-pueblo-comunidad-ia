@@ -25,7 +25,7 @@ async function claimJob(): Promise<ClaimedJob | null> {
 
 async function stillCurrent(job: ClaimedJob) {
   const rows = await db()`SELECT job.generation, job.status, conversation.automation_mode AS mode,
-    contact.whatsapp_phone AS phone FROM ai_response_jobs job
+    COALESCE(contact.whatsapp_phone, contact.whatsapp_user_id) AS phone FROM ai_response_jobs job
     JOIN conversations conversation ON conversation.id=job.conversation_id
     JOIN contacts contact ON contact.id=conversation.contact_id WHERE job.conversation_id=${job.conversationId}`;
   return rows[0] && Number(rows[0].generation) === job.generation && rows[0].status === "PROCESSING" &&
@@ -239,7 +239,7 @@ export async function processNextAiJob() {
     console.error("[ai-job] Falló la respuesta:", reason.slice(0, 300));
     if (!sentAny && Number(failedJob[0]?.attempts ?? 0) >= 3 && await handoffToAdvisor(job, new Date(handledIso), "PROCESSING_ERROR")) {
       try {
-        const rows = await db()`SELECT contact.whatsapp_phone AS phone FROM conversations conversation
+        const rows = await db()`SELECT COALESCE(contact.whatsapp_phone, contact.whatsapp_user_id) AS phone FROM conversations conversation
           JOIN contacts contact ON contact.id=conversation.contact_id WHERE conversation.id=${job.conversationId}`;
         const fallbackPhone = String(rows[0]?.phone ?? "");
         if (isAiTestPhone(fallbackPhone)) {

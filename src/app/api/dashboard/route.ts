@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
   if (!user) return NextResponse.json({ error: "Sesión requerida." }, { status: 401 });
   const live = await listInbox(user.role === "ADVISOR" ? user.id : undefined);
   // aiEligible: la IA solo contesta al número de prueba (AI_TEST_PHONE). Se informa en la bandeja; no cambia el filtro.
-  const conversations = live.map((item) => ({ ...item, aiEligible: isAiTestPhone(String(item.phone ?? "")) }));
+  const conversations = live.map((item) => ({ ...item, aiEligible: isAiTestPhone(String(item.address ?? "")) }));
   return NextResponse.json({
     source: "live",
     integrations: { ycloud: Boolean(process.env.YCLOUD_API_KEY && process.env.YCLOUD_WHATSAPP_NUMBER && process.env.YCLOUD_WEBHOOK_SECRET), ai: Boolean((process.env.OPENROUTER_API_KEY || process.env.GOOGLE_AI_API_KEY) && process.env.GOOGLE_AI_MODEL) },

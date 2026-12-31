@@ -18,7 +18,7 @@ function range(request: NextRequest) {
 async function analyze(from: string, to: string) {
   const sql = db();
   const [conversations, inbound, orders, catalog] = await Promise.all([
-    sql`SELECT c.id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone) AS name, ct.whatsapp_phone AS phone, ct.city,
+    sql`SELECT c.id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp') AS name, COALESCE(ct.whatsapp_phone, '@' || ct.whatsapp_username, ct.whatsapp_user_id) AS phone, ct.city,
         c.entry_source AS source, c.referral_headline AS headline, c.lead_level AS level
       FROM conversations c JOIN contacts ct ON ct.id = c.contact_id
       WHERE EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.direction = 'INBOUND' AND m.created_at BETWEEN ${from}::timestamptz AND ${to}::timestamptz)`,

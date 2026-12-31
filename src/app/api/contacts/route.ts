@@ -6,8 +6,10 @@ export async function GET(request: NextRequest) {
   const search = request.nextUrl.searchParams.get("search")?.trim() ?? "";
   const user = await getSession(request); if (!user) return NextResponse.json({ error: "Sesión requerida." }, { status: 401 });
   const rows = await db()`
-    SELECT contact.id::text AS id, COALESCE(contact.display_name, contact.whatsapp_phone) AS name,
-      '+' || contact.whatsapp_phone AS phone, contact.city, contact.profile,
+    SELECT contact.id::text AS id, COALESCE(contact.display_name, contact.whatsapp_phone, '@' || contact.whatsapp_username, 'Usuario de WhatsApp') AS name,
+      CASE WHEN contact.whatsapp_phone IS NOT NULL THEN '+' || contact.whatsapp_phone
+        WHEN contact.whatsapp_username IS NOT NULL THEN '@' || contact.whatsapp_username
+        ELSE 'Usuario de WhatsApp (sin número)' END AS phone, contact.city, contact.profile,
       contact.created_at AS "createdAt", contact.updated_at AS "updatedAt",
       conversation.id::text AS "conversationId", COALESCE(conversation.pipeline_stage,'NUEVO_LEAD') AS stage,
       COALESCE(conversation.lead_level,'NEW') AS "leadLevel", conversation.automation_mode AS "automationMode",
@@ -21,7 +23,7 @@ export async function GET(request: NextRequest) {
       FROM conversation_tags ct JOIN tags tag ON tag.id = ct.tag_id WHERE ct.conversation_id = conversation.id
     ) tag_list ON TRUE
     WHERE (${user.role}='ADMIN' OR conversation.assigned_user_id=${user.id}::uuid)
-      AND (${search} = '' OR contact.display_name ILIKE ${`%${search}%`} OR contact.whatsapp_phone ILIKE ${`%${search.replace(/\D/g, "")}%`})
+      AND (${search} = '' OR contact.display_name ILIKE ${`%${search}%`} OR contact.whatsapp_phone ILIKE ${`%${search.replace(/\D/g, "")}%`} OR contact.whatsapp_username ILIKE ${`%${search.replace(/^@/, "")}%`})
     ORDER BY contact.updated_at DESC LIMIT 250`;
   return NextResponse.json({ contacts: rows });
 }
@@ -49,7 +51,7 @@ export async function PATCH(request: NextRequest) {
   const city = typeof body?.city === "string" ? body.city.trim().slice(0, 100) : null;
   if (!id || !name) return NextResponse.json({ error: "Nombre y contacto son obligatorios." }, { status: 400 });
   const rows = await db()`UPDATE contacts SET display_name=${name}, city=${city},
-    profile=CASE WHEN COALESCE(display_name,whatsapp_phone) IS DISTINCT FROM ${name}
+    profile=CASE WHEN COALESCE(display_name,whatsapp_phone,'@' || whatsapp_username,'Usuario de WhatsApp') IS DISTINCT FROM ${name}
       THEN profile || '{"name_manually_set":true}'::jsonb ELSE profile END, updated_at=now()
     WHERE id=${id} AND (${user.role}='ADMIN' OR EXISTS (SELECT 1 FROM conversations WHERE contact_id=contacts.id AND assigned_user_id=${user.id}::uuid)) RETURNING id::text AS id`;
   return rows[0] ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Contacto no encontrado." }, { status: 404 });

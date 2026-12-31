@@ -8,7 +8,7 @@ export function replyStateRows(sql: postgres.Sql, assignedUserId: string | null 
   return sql`
     SELECT c.id, c.automation_mode AS mode, c.lead_level AS level, c.entry_source AS source,
       c.referral_headline AS headline, c.inbox_state AS state, c.assigned_user_id,
-      COALESCE(ct.display_name, ct.whatsapp_phone) AS name, ct.whatsapp_phone AS phone,
+      COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp') AS name, COALESCE(ct.whatsapp_phone, '@' || ct.whatsapp_username, ct.whatsapp_user_id) AS phone,
       li.at AS last_inbound, lo.at AS last_crm_out, lp.at AS last_phone_out,
       GREATEST(COALESCE(lo.at, to_timestamp(0)), COALESCE(lp.at, to_timestamp(0))) AS last_reply
     FROM conversations c

@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { markWebhookFailed, markWebhookProcessed, persistBusinessAppMessage, persistInboundMessage, persistOutboundStatus, recordWhatsappPricing, registerWebhookEvent } from "@/lib/conversations";
+import { applyWhatsappIdentityChange, markWebhookFailed, markWebhookProcessed, persistBusinessAppMessage, persistInboundMessage, persistOutboundStatus, recordWhatsappPricing, registerWebhookEvent } from "@/lib/conversations";
 import { isAiTestPhone } from "@/lib/ai";
+import { hasIdentity, identityChange, inboundIdentity, recipientIdentity } from "@/lib/whatsapp-identity";
 
 function validSignature(rawBody: string, header: string, secret: string) {
   const match = /t=(\d+),s=([a-f0-9]+)/i.exec(header);
@@ -25,21 +26,27 @@ export async function POST(request: NextRequest) {
     if (!isNew) return NextResponse.json({ ok: true, duplicate: true });
     if (payload.type === "whatsapp.inbound_message.received") {
       const message = payload.whatsappInboundMessage;
-      if (message?.id && message?.from) {
+      // Cliente que cambió de número o de BSUID: se actualiza su ficha; no es un mensaje del chat.
+      const change = identityChange(message);
+      const identity = inboundIdentity(message);
+      if (change) await applyWhatsappIdentityChange(change);
+      // Quien escribe con nombre de usuario puede llegar sin teléfono (`from`), solo con su BSUID (`fromUserId`).
+      else if (message?.id && hasIdentity(identity)) {
         const media = ["image", "audio", "video", "document", "sticker"].includes(message.type) ? message[message.type] : null;
         const text = message.type === "text" ? message.text?.body : media?.caption || `[${message.type === "image" ? "Imagen recibida" : message.type === "audio" ? "Audio recibido" : `${message.type ?? "Archivo"} recibido`}]`;
         if (!text) throw new Error("El mensaje entrante no contiene contenido legible.");
-        await persistInboundMessage({ id: message.id, from: message.from, name: message.customerProfile?.name, text, contentType: message.type ?? "unknown", mediaUrl: media?.link ?? null, referral: message.referral, sentAt: message.sendTime, payload }, isAiTestPhone(message.from));
+        await persistInboundMessage({ id: message.id, identity, name: message.customerProfile?.name, text, contentType: message.type ?? "unknown", mediaUrl: media?.link ?? null, referral: message.referral, sentAt: message.sendTime, payload }, isAiTestPhone(identity.phone ?? identity.userId ?? ""));
       }
     }
     // Mensajes que el negocio envía desde el celular (app WhatsApp Business): se muestran en el chat, sin activar la IA.
     if (payload.type === "whatsapp.smb.message.echoes") {
       const message = payload.whatsappMessage;
-      if (message?.id && message?.to) {
+      const identity = recipientIdentity(message);
+      if (message?.id && hasIdentity(identity)) {
         const media = ["image", "audio", "video", "document", "sticker"].includes(message.type) ? message[message.type] : null;
         const names: Record<string, string> = { image: "Imagen", audio: "Audio", video: "Video", document: "Documento", sticker: "Sticker" };
         const text = message.type === "text" ? message.text?.body : media?.caption || `[${names[message.type] ?? message.type ?? "Mensaje"} enviado desde el celular]`;
-        if (text) await persistBusinessAppMessage({ id: message.id, to: message.to, text, contentType: message.type ?? "text", sentAt: message.sendTime ?? message.createTime, payload });
+        if (text) await persistBusinessAppMessage({ id: message.id, identity, text, contentType: message.type ?? "text", sentAt: message.sendTime ?? message.createTime, payload });
       }
     }
     if (payload.type === "whatsapp.message.updated") {

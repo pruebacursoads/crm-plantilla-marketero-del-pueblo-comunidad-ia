@@ -59,6 +59,14 @@ Cuenta de GitHub, un VPS (Hostinger u otro) con **EasyPanel**, una cuenta de **Y
 - Escribe "quiero comprar": debe pedir cantidad y zona y dejar el lead como caliente.
 - Revisa estados `SENT/DELIVERED/READ/FAILED` en el chat y, si algo falla, `/api/diagnostics/delivery` (administradores).
 
+## Clientes que escriben con nombre de usuario
+WhatsApp permite escribir con **nombre de usuario** sin compartir el número. En ese caso YCloud no envía el teléfono, sino un código del cliente (BSUID, por ejemplo `US.1349…`). El CRM los atiende igual:
+- El chat aparece con su nombre, o con `@usuario` / «Usuario de WhatsApp (sin número)».
+- Se les responde por ese código. No hay que configurar nada.
+- Si después comparten su número, se une a la misma ficha.
+- Las plantillas de **código de verificación** no se pueden enviar sin número.
+- Para que la IA les responda en modo prueba, pon su código en `AI_TEST_PHONE`.
+
 ## Salir a producción
 Cuando todo funcione, quita o cambia `AI_TEST_PHONE` para que la IA atienda a todos. La respuesta `ACCEPTED` de YCloud no garantiza la entrega: confirma con los estados.
 

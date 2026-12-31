@@ -5,10 +5,14 @@ import { explicitProduct, finishWithQuestion, isBusinessQuestion, isCatalogReque
 import { isComplaint, needsHumanForUnknown, parseAudioTranscript } from "@/lib/agent-escalation";
 import { isClosingMessage } from "@/lib/escalation-followup";
 import { aiApiKey, callModel } from "@/lib/llm";
+import { isBsuid } from "@/lib/whatsapp-identity";
 
 export function isAiTestPhone(phone: string) {
   // Sin un número explícito no hay respuestas automáticas: evita habilitarlas por accidente.
-  const allowed = (process.env.AI_TEST_PHONE ?? "").replace(/\D/g, "");
+  // Un cliente que escribió con nombre de usuario se identifica por su BSUID: solo coincide si AI_TEST_PHONE es ese mismo BSUID.
+  const configured = (process.env.AI_TEST_PHONE ?? "").trim();
+  if (isBsuid(phone)) return Boolean(configured) && configured === phone.trim();
+  const allowed = configured.replace(/\D/g, "");
   return Boolean(allowed) && phone.replace(/\D/g, "") === allowed;
 }
 

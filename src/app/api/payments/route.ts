@@ -41,8 +41,8 @@ export async function GET(request: NextRequest) {
         count(*) FILTER (WHERE d.message_id IS NULL AND m.created_at >= now() - interval '7 days')::int AS pending
       FROM messages m LEFT JOIN payment_detections d ON d.message_id=m.id
       WHERE m.direction='INBOUND' AND m.content_type='image' AND m.created_at BETWEEN ${from}::timestamptz AND ${to}::timestamptz`,
-    sql`SELECT d.message_id::text AS "messageId", d.conversation_id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone) AS name,
-        ct.whatsapp_phone AS phone, d.source, d.signal, d.amount_pen::float AS amount, d.currency, d.method, d.operation_code AS "operationCode",
+    sql`SELECT d.message_id::text AS "messageId", d.conversation_id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp') AS name,
+        COALESCE(ct.whatsapp_phone, '@' || ct.whatsapp_username, ct.whatsapp_user_id) AS phone, d.source, d.signal, d.amount_pen::float AS amount, d.currency, d.method, d.operation_code AS "operationCode",
         d.payer_name AS "payerName", d.receipt_at AS "receiptAt", m.created_at AS "messageAt", d.confidence::float AS confidence,
         d.review_status AS "reviewStatus", d.sales_order_id::text AS "saleId", d.reviewed_by AS "reviewedBy",
         CASE WHEN d.source='TEXT' THEN left(m.body, 220) END AS body,
@@ -50,12 +50,12 @@ export async function GET(request: NextRequest) {
       FROM payment_detections d JOIN messages m ON m.id=d.message_id JOIN conversations c ON c.id=d.conversation_id JOIN contacts ct ON ct.id=c.contact_id
       WHERE d.result='PAYMENT' AND m.created_at BETWEEN ${from}::timestamptz AND ${to}::timestamptz
       ORDER BY m.created_at DESC LIMIT 600`,
-    sql`SELECT d.conversation_id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone) AS name, ct.whatsapp_phone AS phone,
+    sql`SELECT d.conversation_id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp') AS name, COALESCE(ct.whatsapp_phone, '@' || ct.whatsapp_username, ct.whatsapp_user_id) AS phone,
         count(*)::int AS images, max(m.created_at) AS "lastAt",
         EXISTS (SELECT 1 FROM sales_orders s WHERE s.conversation_id=d.conversation_id AND s.status='PAID') AS "hasPaidSale"
       FROM payment_detections d JOIN messages m ON m.id=d.message_id JOIN conversations c ON c.id=d.conversation_id JOIN contacts ct ON ct.id=c.contact_id
       WHERE d.result='EXPIRED' AND m.created_at BETWEEN ${from}::timestamptz AND ${to}::timestamptz
-      GROUP BY d.conversation_id, ct.display_name, ct.whatsapp_phone ORDER BY max(m.created_at) DESC LIMIT 300`,
+      GROUP BY d.conversation_id, ct.display_name, ct.whatsapp_phone, ct.whatsapp_username, ct.whatsapp_user_id ORDER BY max(m.created_at) DESC LIMIT 300`,
     sql`SELECT count(*)::int AS count, COALESCE(sum(total_pen),0)::float AS amount FROM sales_orders
       WHERE status='PAID' AND COALESCE(paid_at, created_at) BETWEEN ${from}::timestamptz AND ${to}::timestamptz`,
   ]);

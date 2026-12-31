@@ -30,7 +30,7 @@ export async function agentOverview() {
     sql`SELECT COUNT(*) FILTER (WHERE status='PENDING')::int AS pending, COUNT(*) FILTER (WHERE status='PROCESSING')::int AS processing,
       COUNT(*) FILTER (WHERE status='PROCESSING' AND claimed_at < now() - interval '2 minutes')::int AS stuck FROM ai_response_jobs`,
     sql`SELECT MAX(created_at) AS "lastReplyAt" FROM messages WHERE sender='AI' AND direction='OUTBOUND'`,
-    sql`SELECT j.conversation_id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone) AS name, j.last_error AS error, j.updated_at AS at
+    sql`SELECT j.conversation_id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp') AS name, j.last_error AS error, j.updated_at AS at
       FROM ai_response_jobs j JOIN conversations c ON c.id=j.conversation_id JOIN contacts ct ON ct.id=c.contact_id
       WHERE j.last_error IS NOT NULL AND j.updated_at > now() - interval '7 days' ORDER BY j.updated_at DESC LIMIT 8`,
     sql`SELECT
@@ -43,19 +43,19 @@ export async function agentOverview() {
       WHERE action='AI_HANDOFF' AND created_at > now() - interval '7 days' GROUP BY 1 ORDER BY 2 DESC`,
     sql`SELECT COUNT(*)::int AS count FROM crm_audit_log WHERE action='AUDIO_NOT_TRANSCRIBED' AND created_at > now() - interval '7 days'`,
     sql`SELECT automation_mode AS mode, COUNT(*)::int AS count FROM conversations GROUP BY 1`,
-    sql`SELECT c.id::text AS id, COALESCE(ct.display_name, ct.whatsapp_phone) AS name, c.updated_at AS "updatedAt",
+    sql`SELECT c.id::text AS id, COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp') AS name, c.updated_at AS "updatedAt",
       h.details->>'reason' AS reason, h.created_at AS "handoffAt"
       FROM conversations c JOIN contacts ct ON ct.id=c.contact_id
       LEFT JOIN LATERAL (SELECT details, created_at FROM crm_audit_log WHERE conversation_id=c.id AND action='AI_HANDOFF' ORDER BY created_at DESC LIMIT 1) h ON TRUE
       WHERE c.automation_mode='ESCALATED' ORDER BY COALESCE(h.created_at, c.updated_at) DESC LIMIT 30`,
-    sql`SELECT m.conversation_id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone) AS name, m.body, m.content_type AS "contentType", m.status, m.created_at AS at
+    sql`SELECT m.conversation_id::text AS "conversationId", COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp') AS name, m.body, m.content_type AS "contentType", m.status, m.created_at AS at
       FROM messages m JOIN conversations c ON c.id=m.conversation_id JOIN contacts ct ON ct.id=c.contact_id
       WHERE m.sender='AI' AND m.direction='OUTBOUND' ORDER BY m.created_at DESC LIMIT 12`,
     sql`SELECT COUNT(*) FILTER (WHERE status='APPROVED')::int AS approved, COUNT(*) FILTER (WHERE status='DRAFT')::int AS drafts,
       COUNT(*) FILTER (WHERE status='APPROVED' AND category='PRODUCTO')::int AS products,
       COUNT(*) FILTER (WHERE status='APPROVED' AND category='PRODUCTO' AND media_url IS NOT NULL)::int AS "productsWithPhoto",
       MAX(updated_at) FILTER (WHERE status='APPROVED') AS "lastPublishedAt" FROM knowledge_entries`,
-    sql`SELECT c.id::text AS id, COALESCE(ct.display_name, ct.whatsapp_phone) AS name, c.updated_at AS "updatedAt", c.automation_mode AS mode
+    sql`SELECT c.id::text AS id, COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp') AS name, c.updated_at AS "updatedAt", c.automation_mode AS mode
       FROM conversations c JOIN contacts ct ON ct.id=c.contact_id WHERE c.automation_mode IN ('HUMAN','PAUSED') ORDER BY c.updated_at DESC LIMIT 30`,
   ]);
   const s = stats[0];

@@ -190,7 +190,7 @@ export default function CustomerAnalysis() {
         <th><button onClick={() => toggle("paidTotal")}>Pagado{sortMark("paidTotal")}</button></th>
         <th><button onClick={() => toggle("lastAt")}>Último mensaje{sortMark("lastAt")}</button></th><th />
       </tr></thead><tbody>{rows.slice(0, limit).map((row) => <tr key={row.conversationId}>
-        <td><b>{row.name}</b><small>+{row.phone} · {SOURCE[row.source] ?? row.source}{row.level && row.level !== "NEW" ? ` · ${LEVEL[row.level] ?? row.level}` : ""}</small></td>
+        <td><b>{row.name}</b><small>{/^\d/.test(String(row.phone)) ? `+${row.phone}` : row.phone} · {SOURCE[row.source] ?? row.source}{row.level && row.level !== "NEW" ? ` · ${LEVEL[row.level] ?? row.level}` : ""}</small></td>
         <td>{row.district ? <><b>{row.district}</b><small>{row.districtFrom === "ficha" ? "según la ficha" : "lo escribió en el chat"}</small></> : <span className="muted">—</span>}{row.address && <small className="address" title={row.address}>📍 {row.address}</small>}</td>
         <td><div className="tag-wrap">{row.products.map((title) => <span key={title} className="tag">{title}</span>)}{Object.entries(row.bought).map(([title, units]) => <span key={title} className="tag lvl-won">✓ {title} ×{units}</span>)}{!row.products.length && !Object.keys(row.bought).length && <span className="muted">—</span>}</div></td>
         <td><div className="tag-wrap">{row.intents.map((id) => <span key={id} className="tag soft">{INTENT[id] ?? id}</span>)}</div></td>

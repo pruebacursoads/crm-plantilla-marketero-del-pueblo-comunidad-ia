@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
   if (new Date(from) > new Date(to)) return NextResponse.json({ error: "La fecha inicial debe ser anterior a la final." }, { status: 400 });
   const assigned = user.role === "ADVISOR" ? user.id : null;
   const rows = await db()`
-    SELECT c.id::text AS id, COALESCE(ct.display_name, ct.whatsapp_phone) AS name, ct.city,
+    SELECT c.id::text AS id, COALESCE(ct.display_name, ct.whatsapp_phone, '@' || ct.whatsapp_username, 'Usuario de WhatsApp') AS name, ct.city,
       c.lead_level AS level, c.entry_source AS source, c.referral_headline AS headline, c.referral_source_id AS "sourceId",
       c.last_inbound_at AS "lastInboundAt", c.inbox_state AS state,
       EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.direction='OUTBOUND') AS "answered",
