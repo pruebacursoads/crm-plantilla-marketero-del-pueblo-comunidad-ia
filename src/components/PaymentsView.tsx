@@ -184,7 +184,7 @@ export default function PaymentsView() {
             : <a href={`/api/media/${row.messageId}`} target="_blank" rel="noreferrer" className="pay-thumb" title="Ver captura completa"><img src={`/api/media/${row.messageId}`} alt={`Comprobante de ${row.name}`} loading="lazy" onError={() => setBroken((value) => new Set(value).add(row.messageId))} /></a>
           : <blockquote className="pay-quote">“{row.body}”</blockquote>}
           <span className={`tag ${row.signal === "RECEIPT" ? "lvl-won" : row.signal === "DONE" ? "" : "soft"}`}>{SIGNAL[row.signal ?? ""] ?? "Señal"}</span></td>
-        <td><b>{row.name}</b><small>+{row.phone}</small>{row.payerName && <small>Pagó: {row.payerName}</small>}{row.hasPaidSale && row.reviewStatus !== "CONFIRMED" && <span className="tag warn-tag">ya tiene una venta pagada</span>}{row.reviewStatus === "PENDING" && siblings(row).length > 0 && <span className="tag warn-tag" title="La captura y el mensaje «ya te yapeé» suelen ser el mismo pago: confirma solo uno.">¿mismo pago que otra fila?</span>}</td>
+        <td><b>{row.name}</b><small>{/^\d/.test(String(row.phone)) ? `+${row.phone}` : row.phone}</small>{row.payerName && <small>Pagó: {row.payerName}</small>}{row.hasPaidSale && row.reviewStatus !== "CONFIRMED" && <span className="tag warn-tag">ya tiene una venta pagada</span>}{row.reviewStatus === "PENDING" && siblings(row).length > 0 && <span className="tag warn-tag" title="La captura y el mensaje «ya te yapeé» suelen ser el mismo pago: confirma solo uno.">¿mismo pago que otra fila?</span>}</td>
         <td>{row.reviewStatus === "PENDING"
           ? <label className="pay-amount"><span>S/</span><input inputMode="decimal" placeholder="0.00" value={amounts[row.messageId] ?? (row.amount ? row.amount.toFixed(2) : "")} onChange={(event) => setAmounts((value) => ({ ...value, [row.messageId]: event.target.value }))} aria-label={`Monto pagado por ${row.name}`} /></label>
           : row.amount ? <b>{pen(row.amount)}</b> : <span className="muted">—</span>}
@@ -205,7 +205,7 @@ export default function PaymentsView() {
     {data.expiredChats.length > 0 && <Card title="Imágenes que ya no se pueden leer" subtitle={`YCloud borró ${data.images.expired} imágenes de más de 7 días en ${data.expiredChats.length} chats. Si alguno pagó, revisa la captura en el WhatsApp del celular y registra la venta desde el chat.`}>
       <div className="table-scroll"><table className="table compact pay-expired"><thead><tr><th>Cliente</th><th>Imágenes</th><th>Última</th><th>Venta registrada</th><th /></tr></thead><tbody>
         {data.expiredChats.map((row) => <tr key={row.conversationId}>
-          <td><b>{row.name}</b><small>+{row.phone}</small></td><td>{row.images}</td><td><small>{when(row.lastAt)}</small></td>
+          <td><b>{row.name}</b><small>{/^\d/.test(String(row.phone)) ? `+${row.phone}` : row.phone}</small></td><td>{row.images}</td><td><small>{when(row.lastAt)}</small></td>
           <td>{row.hasPaidSale ? <span className="tag lvl-won">Sí</span> : <span className="muted">No</span>}</td>
           <td><a className="btn ghost sm" href={`/?conversation=${row.conversationId}`}>Abrir chat</a></td>
         </tr>)}

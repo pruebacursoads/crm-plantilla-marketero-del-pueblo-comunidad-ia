@@ -1,8 +1,9 @@
 import { db } from "@/lib/database";
 import { usingOpenRouter } from "@/lib/llm";
 import { classifyReferral, entryExpiry } from "@/lib/whatsapp-pricing";
+import type { WhatsappIdentity } from "@/lib/whatsapp-identity";
 
-type InboundMessage = { id: string; from: string; name?: string; text: string; contentType?: string; mediaUrl?: string | null; payload: unknown; referral?: { source_type?: unknown; source_id?: unknown; headline?: unknown } | null; sentAt?: string };
+type InboundMessage = { id: string; identity: WhatsappIdentity; name?: string; text: string; contentType?: string; mediaUrl?: string | null; payload: unknown; referral?: { source_type?: unknown; source_id?: unknown; headline?: unknown } | null; sentAt?: string };
 type OutboundUpdate = { id: string; status: "accepted" | "sent" | "delivered" | "read" | "failed"; payload: unknown; error?: string };
 
 const statusMap = { accepted: "ACCEPTED", sent: "SENT", delivered: "DELIVERED", read: "READ", failed: "FAILED" } as const;
@@ -30,17 +31,53 @@ export async function recentWebhookDiagnostics() {
   return { events, totals: totals[0] };
 }
 
+// Busca o crea el contacto por teléfono o, si escribió con nombre de usuario, por BSUID. Nunca borra un dato ya guardado.
+async function upsertWhatsappContact(tx: any, identity: WhatsappIdentity, name: string | null = null) {
+  const { phone, userId, parentUserId, username } = identity;
+  if (!phone && !userId) throw new Error("El mensaje no trae número ni usuario de WhatsApp.");
+  // Quien escribió primero con usuario y luego comparte su número: su ficha recibe el teléfono (no se duplica).
+  if (phone && userId) await tx`UPDATE contacts SET whatsapp_phone=${phone}, updated_at=now()
+    WHERE whatsapp_user_id=${userId} AND whatsapp_phone IS NULL
+      AND NOT EXISTS (SELECT 1 FROM contacts other WHERE other.whatsapp_phone=${phone})`;
+  // El BSUID solo se asocia al teléfono si ningún otro contacto lo tiene.
+  const holder = phone && userId ? (await tx`SELECT whatsapp_phone AS phone FROM contacts WHERE whatsapp_user_id=${userId} LIMIT 1`)[0] : undefined;
+  const linkedUserId = phone && userId && holder && holder.phone !== phone ? null : userId;
+  const rows = phone
+    ? await tx`INSERT INTO contacts (whatsapp_phone, whatsapp_user_id, whatsapp_parent_user_id, whatsapp_username, display_name)
+        VALUES (${phone}, ${linkedUserId}, ${linkedUserId ? parentUserId : null}, ${username}, ${name})
+        ON CONFLICT (whatsapp_phone) DO UPDATE SET
+          whatsapp_user_id = COALESCE(contacts.whatsapp_user_id, EXCLUDED.whatsapp_user_id),
+          whatsapp_parent_user_id = COALESCE(EXCLUDED.whatsapp_parent_user_id, contacts.whatsapp_parent_user_id),
+          whatsapp_username = COALESCE(EXCLUDED.whatsapp_username, contacts.whatsapp_username),
+          display_name = CASE WHEN contacts.profile->>'name_manually_set' = 'true' THEN contacts.display_name
+            ELSE COALESCE(EXCLUDED.display_name, contacts.display_name) END, updated_at = now()
+        RETURNING id`
+    : await tx`INSERT INTO contacts (whatsapp_user_id, whatsapp_parent_user_id, whatsapp_username, display_name)
+        VALUES (${userId}, ${parentUserId}, ${username}, ${name})
+        ON CONFLICT (whatsapp_user_id) DO UPDATE SET
+          whatsapp_parent_user_id = COALESCE(EXCLUDED.whatsapp_parent_user_id, contacts.whatsapp_parent_user_id),
+          whatsapp_username = COALESCE(EXCLUDED.whatsapp_username, contacts.whatsapp_username),
+          display_name = CASE WHEN contacts.profile->>'name_manually_set' = 'true' THEN contacts.display_name
+            ELSE COALESCE(EXCLUDED.display_name, contacts.display_name) END, updated_at = now()
+        RETURNING id`;
+  return rows[0].id;
+}
+
+// Aviso de WhatsApp: el cliente cambió de número o de BSUID. Se actualiza la misma ficha; el teléfono guardado se conserva si no llega otro.
+export async function applyWhatsappIdentityChange(change: { previousUserId: string | null; userId: string | null; parentUserId: string | null; phone: string | null }) {
+  if (!change.previousUserId || !change.userId || change.previousUserId === change.userId) return false;
+  const rows = await db()`UPDATE contacts SET whatsapp_user_id=${change.userId},
+      whatsapp_parent_user_id=COALESCE(${change.parentUserId}, whatsapp_parent_user_id),
+      whatsapp_phone=CASE WHEN ${change.phone}::text IS NOT NULL AND NOT EXISTS (SELECT 1 FROM contacts other WHERE other.whatsapp_phone=${change.phone} AND other.whatsapp_user_id IS DISTINCT FROM ${change.previousUserId})
+        THEN ${change.phone} ELSE whatsapp_phone END, updated_at=now()
+    WHERE whatsapp_user_id=${change.previousUserId} AND NOT EXISTS (SELECT 1 FROM contacts other WHERE other.whatsapp_user_id=${change.userId})
+    RETURNING id`;
+  return rows.length === 1;
+}
+
 export async function persistInboundMessage(message: InboundMessage, allowAiReply = false) {
-  const phone = message.from.replace(/^\+/, "");
   return db().begin(async (tx) => {
-    const contacts = await tx`
-      INSERT INTO contacts (whatsapp_phone, display_name)
-      VALUES (${phone}, ${message.name ?? null})
-      ON CONFLICT (whatsapp_phone) DO UPDATE SET display_name = CASE
-        WHEN contacts.profile->>'name_manually_set' = 'true' THEN contacts.display_name
-        ELSE COALESCE(EXCLUDED.display_name, contacts.display_name) END, updated_at = now()
-      RETURNING id`;
-    const contactId = contacts[0].id;
+    const contactId = await upsertWhatsappContact(tx, message.identity, message.name ?? null);
     const conversations = await tx`
       INSERT INTO conversations (contact_id, inbox_state, last_inbound_at)
       VALUES (${contactId}, 'UNREAD', now())
@@ -77,15 +114,13 @@ export async function persistInboundMessage(message: InboundMessage, allowAiRepl
 }
 
 // Mensajes enviados desde la app WhatsApp Business del celular (eventos "echoes"): se guardan para ver la conversación completa.
-export async function persistBusinessAppMessage(message: { id: string; to: string; text: string; contentType: string; sentAt?: string; payload: unknown }) {
-  const phone = message.to.replace(/^\+/, "");
-  if (!phone) return { conversationId: null as string | null, inserted: false };
+export async function persistBusinessAppMessage(message: { id: string; identity: WhatsappIdentity; text: string; contentType: string; sentAt?: string; payload: unknown }) {
+  if (!message.identity.phone && !message.identity.userId) return { conversationId: null as string | null, inserted: false };
   const parsed = message.sentAt ? new Date(message.sentAt) : new Date();
   const when = Number.isNaN(parsed.getTime()) || parsed.getTime() > Date.now() ? new Date() : parsed;
   return db().begin(async (tx) => {
-    const contacts = await tx`INSERT INTO contacts (whatsapp_phone) VALUES (${phone})
-      ON CONFLICT (whatsapp_phone) DO UPDATE SET updated_at = now() RETURNING id`;
-    const conversations = await tx`INSERT INTO conversations (contact_id, inbox_state) VALUES (${contacts[0].id}, 'RESPONDED')
+    const contactId = await upsertWhatsappContact(tx, message.identity);
+    const conversations = await tx`INSERT INTO conversations (contact_id, inbox_state) VALUES (${contactId}, 'RESPONDED')
       ON CONFLICT (contact_id) DO UPDATE SET updated_at = conversations.updated_at RETURNING id`;
     const conversationId = conversations[0].id;
     const inserted = await tx`INSERT INTO messages (conversation_id, ycloud_message_id, direction, sender, content_type, body, status, provider_payload, created_at)
@@ -209,7 +244,8 @@ export async function recordWhatsappPricing(message: Record<string, unknown>) {
 }
 
 export async function getConversationRecipient(conversationId: string) {
-  const rows = await db()`SELECT contact.whatsapp_phone AS phone FROM conversations conversation JOIN contacts contact ON contact.id = conversation.contact_id WHERE conversation.id = ${conversationId} LIMIT 1`;
+  // Teléfono si lo hay; si el cliente escribió con nombre de usuario, su BSUID (ycloudRecipient decide el campo).
+  const rows = await db()`SELECT COALESCE(contact.whatsapp_phone, contact.whatsapp_user_id) AS phone FROM conversations conversation JOIN contacts contact ON contact.id = conversation.contact_id WHERE conversation.id = ${conversationId} LIMIT 1`;
   return rows[0]?.phone as string | undefined;
 }
 
@@ -243,8 +279,11 @@ export async function listInbox(assignedUserId?: string) {
     SELECT
       conversation.id::text AS id,
       contact.id::text AS "contactId",
-      COALESCE(contact.display_name, contact.whatsapp_phone) AS contact,
-      '+' || contact.whatsapp_phone AS phone,
+      COALESCE(contact.display_name, contact.whatsapp_phone, '@' || contact.whatsapp_username, 'Usuario de WhatsApp') AS contact,
+      CASE WHEN contact.whatsapp_phone IS NOT NULL THEN '+' || contact.whatsapp_phone
+        WHEN contact.whatsapp_username IS NOT NULL THEN '@' || contact.whatsapp_username
+        ELSE 'Usuario de WhatsApp (sin número)' END AS phone,
+      COALESCE(contact.whatsapp_phone, contact.whatsapp_user_id) AS address,
       contact.city,
       conversation.pipeline_stage AS stage,
       conversation.lead_level AS "leadLevel",
